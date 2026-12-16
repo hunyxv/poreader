@@ -7,7 +7,7 @@
 - 平台通道：`manganis::ffi`，Rust 与原生播放器之间使用同一套 JSON 命令协议
 - 数据：全部保存在本机，不上传、不需要账号
 
-这是个人项目，没有配置开发者签名/上架，使用 Xcode 模拟器或自签真机运行即可。
+这是个人项目，未上架；可用 Xcode 模拟器，或用免费个人团队（Personal Team）自签安装到真机。免费描述文件 7 天有效，过期后需要重新签名安装。
 
 ## 功能
 
@@ -80,6 +80,34 @@ xcrun simctl launch booted dev.poreader.audiobook
 ```
 
 如果使用 `dx serve --ios`，不要传 `--device`：模拟器直接 `dx serve --ios`，传 `--device` 会按真机目标构建并触发签名。
+
+### iOS 真机安装（免费个人团队）
+
+真机需要：Xcode 已登录 Apple ID 并生成个人团队、iPhone 已连接并在 Xcode 中配对、iPhone 已开启开发者模式，以及一个包含该设备 UDID 的 `iOS Team Provisioning Profile`（Bundle ID `dev.poreader.audiobook`）。
+
+```bash
+# 1. 按真机目标构建并签名（dx 会查找本机 Apple Development 证书与描述文件）
+CARGO_HOME="$PWD/.cargo-home" .tools/dx build --ios \
+  --device "<你的 iPhone 名称>" --codesign true
+
+# 2. dx 只会签主 App，内嵌的 DioxusSwiftPlugins.framework 需要补签
+APP=target/dx/poreader/debug/ios/Poreader.app
+IDENTITY=$(security find-identity -v -p codesigning | sed -n 's/.*"\(Apple Development:.*\)"/\1/p' | head -1)
+codesign --force --sign "$IDENTITY" --timestamp=none \
+  "$APP/Frameworks/DioxusSwiftPlugins.framework"
+
+# 3. 用与描述文件一致的有效 entitlements 重签主 App（三把钥匙：
+#    application-identifier、com.apple.developer.team-identifier、get-task-allow）
+codesign --force --sign "$IDENTITY" \
+  --entitlements /path/to/valid-entitlements.plist \
+  --timestamp=none "$APP"
+
+# 4. 安装并启动（设备标识用 `xcrun devicectl list devices` 查询）
+xcrun devicectl device install app --device <DEVICE_ID> "$APP"
+xcrun devicectl device process launch --device <DEVICE_ID> dev.poreader.audiobook
+```
+
+首次启动若提示“不受信任的开发者”，在 iPhone 的“设置 > 通用 > VPN 与设备管理”中信任对应的 Apple Development 证书后再打开。
 
 App 的“文件”目录（模拟器）：`文件 > 我的 iPhone > Poreader`。把一本书的文件夹放进这里，再在 App 里点“导入”选择该文件夹。也可以：
 
@@ -175,10 +203,11 @@ xcrun simctl launch booted dev.poreader.audiobook \
 - 切到后台 6 秒后回到前台，进程未重启、播放位置继续前进（后台音频）
 - MediaRemote 日志确认 `MPNowPlayingInfoCenter` 已注册标题、书名、3 集队列和 768×768 封面；当前 iOS 26.4 模拟器截图中锁屏/控制中心的媒体组件渲染为系统模糊层，视觉上未能在模拟器截图中确认，建议在真机/真实 AirPods 上复核
 - Info.plist 含 `UIBackgroundModes = audio`、文件共享 keys、bundle id `dev.poreader.audiobook`
+- 真机（iPhone 14 Pro / iOS 27.3）：已用免费个人团队签名、安装并成功启动；免费描述文件有效期 7 天，过期后需重新安装
 
 ## 已知限制
 
-- 没有开发者账号，未配置真机签名和 App Store 上架；用模拟器或自签运行
+- 使用免费个人团队自签真机，未配置付费开发者账号或 App Store 上架；描述文件 7 天有效
 - 模拟器没有真实蓝牙外设，蓝牙 A2DP/AVRCP 和车机行为需真机验证；代码路径已实现音频路由变化、拔出暂停和 remote command
 - iOS 26 模拟器的锁屏/控制中心截图存在系统玻璃层渲染问题，因此 Now Playing 的视觉验证建议在真机完成
 - Android 插件已通过 Gradle 编译并打包为 APK；本机连接的 Android 设备安装被系统“USB 安装”策略拦截，冒烟测试使用新创建的模拟器进行（见下）
