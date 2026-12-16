@@ -15,6 +15,12 @@
     --accent-soft: rgba(244, 180, 95, 0.14);
     --danger: #ff8577;
     --success: #7bd6a1;
+    /* WebKit/WebView safe areas; Android's MainActivity overrides these variables with the
+       real WindowInsets so the WebView can draw behind the system bars correctly. */
+    --safe-top: env(safe-area-inset-top, 0px);
+    --safe-right: env(safe-area-inset-right, 0px);
+    --safe-bottom: env(safe-area-inset-bottom, 0px);
+    --safe-left: env(safe-area-inset-left, 0px);
 }
 
 * {
@@ -108,7 +114,7 @@ button:focus-visible {
     display: flex;
     flex-direction: column;
     min-height: 100%;
-    padding: calc(10px + env(safe-area-inset-top)) 20px 26px;
+    padding: calc(10px + var(--safe-top)) calc(20px + var(--safe-right)) 26px calc(20px + var(--safe-left));
     animation: rise-in 0.24s ease both;
 }
 
@@ -1028,7 +1034,7 @@ button:focus-visible {
 .player-page {
     position: relative;
     flex: 1;
-    padding-bottom: 18px;
+    padding-bottom: calc(18px + var(--safe-bottom));
     background:
         radial-gradient(90% 42% at 50% -4%, rgba(244, 180, 95, 0.13), transparent 64%);
 }
@@ -1363,7 +1369,7 @@ button.info-pill:active {
     position: relative;
     z-index: 10;
     flex-shrink: 0;
-    padding: 0 12px calc(7px + env(safe-area-inset-bottom));
+    padding: 0 12px calc(7px + var(--safe-bottom));
     background: linear-gradient(180deg, rgba(12, 14, 18, 0), rgba(12, 14, 18, 0.94) 24%, var(--bg) 100%);
 }
 
@@ -1530,7 +1536,7 @@ button.info-pill:active {
 }
 
 .modal-panel {
-    padding: 10px 20px calc(22px + env(safe-area-inset-bottom));
+    padding: 10px 20px calc(22px + var(--safe-bottom));
 }
 
 .sheet-panel {
@@ -1875,7 +1881,7 @@ button.info-pill:active {
 }
 
 .sheet-body {
-    padding: 14px 16px calc(22px + env(safe-area-inset-bottom));
+    padding: 14px 16px calc(22px + var(--safe-bottom));
     overflow-y: auto;
     -webkit-overflow-scrolling: touch;
     scrollbar-width: none;
@@ -1937,7 +1943,7 @@ button.info-pill:active {
     position: fixed;
     right: 0;
     left: 0;
-    bottom: calc(144px + env(safe-area-inset-bottom));
+    bottom: calc(144px + var(--safe-bottom));
     z-index: 90;
     display: flex;
     align-items: center;
@@ -2063,15 +2069,15 @@ button.info-pill:active {
     }
 
     .page {
-        padding-right: 28px;
-        padding-left: 28px;
+        padding-right: calc(28px + var(--safe-right));
+        padding-left: calc(28px + var(--safe-left));
     }
 }
 
 @media (max-width: 365px) {
     .page {
-        padding-right: 16px;
-        padding-left: 16px;
+        padding-right: calc(16px + var(--safe-right));
+        padding-left: calc(16px + var(--safe-left));
     }
 
     .page-heading h1 {

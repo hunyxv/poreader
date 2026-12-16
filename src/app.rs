@@ -103,7 +103,28 @@ static BASE_DIR: OnceLock<PathBuf> = OnceLock::new();
 static NEXT_TOAST: AtomicU64 = AtomicU64::new(1);
 
 pub fn run() {
-    dioxus::launch(crate::ui::Root);
+    #[cfg(feature = "mobile")]
+    {
+        let config = dioxus::mobile::Config::new()
+            .with_custom_index(include_str!("../assets/index.html").to_string())
+            .with_background_color((8, 10, 13, 255));
+        dioxus::LaunchBuilder::new()
+            .with_cfg(config)
+            .launch(crate::ui::Root);
+    }
+    #[cfg(all(feature = "desktop", not(feature = "mobile")))]
+    {
+        let config = dioxus::desktop::Config::new()
+            .with_custom_index(include_str!("../assets/index.html").to_string())
+            .with_background_color((8, 10, 13, 255));
+        dioxus::LaunchBuilder::new()
+            .with_cfg(config)
+            .launch(crate::ui::Root);
+    }
+    #[cfg(not(any(feature = "mobile", feature = "desktop")))]
+    {
+        dioxus::launch(crate::ui::Root);
+    }
 }
 
 pub fn base_dir() -> &'static Path {

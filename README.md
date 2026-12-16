@@ -33,6 +33,15 @@
 | --- | --- |
 | ![Android 书架](docs/screenshots/android-library.png) | ![Android 播放器](docs/screenshots/android-player.png) |
 
+iOS 和 Android 都把 WebView 绘制到状态栏/手势条下面：自定义入口 `assets/index.html` 用
+`viewport-fit=cover`，深色背景铺满全屏，内容通过 `--safe-top`、`--safe-bottom`、`--safe-left`、
+`--safe-right` 避开刘海、状态栏和手势区。Android 的 `MainActivity` 还会把真实 `WindowInsets`
+注入这些 CSS 变量。Android 冷启动使用深色 Activity 主题和深色 WebView 背景，不再先闪一个未渲染的白色页面：
+
+| Android 冷启动（深色启动屏） |
+| --- |
+| ![Android 冷启动](docs/screenshots/android-cold-start.png) |
+
 ## 目录结构
 
 ```
@@ -43,11 +52,13 @@ src/
   models.rs                 Library / Book / Chapter / Checkpoint
   storage.rs                原子持久化、扫描、导入、封面、单测
   player.rs                 播放器命令协议 + iOS/Android/桌面模拟后端
+  android/MainActivity.kt   自定义 edge-to-edge Activity（WindowInsets → CSS 安全区）
   ios/plugin/Sources/PoreaderPlugin.swift
   android/.../PoreaderPlugin.kt
   android/.../PoreaderPlaybackService.kt
   android/.../PoreaderPickerActivity.kt
-assets/main.css             深色暖金主题
+assets/index.html           WebView 入口（viewport-fit=cover、首屏深色背景）
+assets/main.css             深色暖金主题与安全区变量
 fixtures/sample-book-demo/  用于冒烟测试的 3 集合成示例（TTS，仅测试）
 e2e/maestro/                Maestro UI 冒烟流程
 ```
@@ -133,6 +144,8 @@ Android 版本使用：
 - 应用进程内的 `PoreaderNative` 持有 MediaPlayer、MediaSession、通知和 checkpoint
 - `PoreaderPlaybackService` 是 `mediaPlayback` 类型的前台服务，通知按钮和锁屏控制都回到同一个状态机
 - 透明 `PoreaderPickerActivity` 只负责打开 SAF，避免要求宿主的 `MainActivity` 重写 `onActivityResult`
+- `Dioxus.toml` 的 `[application] android_main_activity` 指向 `src/android/MainActivity.kt`，由 `dx` 复制进 app 模块；
+  `[android.application] theme = "@style/Theme.AppCompat.NoActionBar"` 让启动窗口和系统 SplashScreen 使用深色背景
 
 注意：`dx` 生成的 Android 工程默认使用 Gradle 9.1。如果所在网络无法下载 Gradle 发行包，可以先用本机缓存的 Gradle 构建已经生成的工程：
 
@@ -203,7 +216,8 @@ xcrun simctl launch booted dev.poreader.audiobook \
 - 切到后台 6 秒后回到前台，进程未重启、播放位置继续前进（后台音频）
 - MediaRemote 日志确认 `MPNowPlayingInfoCenter` 已注册标题、书名、3 集队列和 768×768 封面；当前 iOS 26.4 模拟器截图中锁屏/控制中心的媒体组件渲染为系统模糊层，视觉上未能在模拟器截图中确认，建议在真机/真实 AirPods 上复核
 - Info.plist 含 `UIBackgroundModes = audio`、文件共享 keys、bundle id `dev.poreader.audiobook`
-- 真机（iPhone 14 Pro / iOS 27.3）：已用免费个人团队签名、安装并成功启动；免费描述文件有效期 7 天，过期后需重新安装
+- 全屏修复（iOS 26.4 模拟器）：`viewport-fit=cover` 生效，顶部渐变绘制到状态栏后面，底部导航背景绘制到手势条后面，文字和按钮仍位于安全区内；截图见 `docs/screenshots/ios-library.png`、`ios-player.png`
+- 真机（iPhone 14 Pro / iOS 27.3）：全屏修复版本已重新签名、覆盖安装并成功启动，进程正常运行；免费描述文件有效期 7 天，过期后需重新安装
 
 ## 已知限制
 
@@ -220,6 +234,8 @@ xcrun simctl launch booted dev.poreader.audiobook \
 - APK：`target/dx/poreader/debug/android/app/app/build/outputs/apk/debug/app-debug.apk`
 - 早期 APK 在模拟器启动时 JNI `FindClass` 找不到插件类；已改为通过 Activity 的 `ClassLoader.loadClass` 加载 `dev.poreader.plugin.PoreaderPlugin`；同时修复了 Android 上 `std::env::args()` 导致的启动 panic
 - 在本机新建的 Android 14 模拟器（arm64-v8a）上实际验证：
+  - 全屏修复：`MainActivity` 开启 edge-to-edge，书架与播放器背景绘制到状态栏/手势条后面，UI 树中页面标题与底部导航仍在安全区内，不重叠系统条（见 `docs/screenshots/android-library.png`、`android-player.png`）
+  - 冷启动修复：连续截屏序列里系统 SplashScreen 为深色 `#303030`，随后为近黑的窗口/WebView；没有出现白色未渲染帧。`Dioxus.toml` 的 `[android.application] theme` 固定为深色的 `Theme.AppCompat.NoActionBar`，`assets/index.html` 也内联了首屏深色背景（见 `docs/screenshots/android-cold-start.png`）
   - 安装、启动、书架首屏正常
   - 通过系统 SAF 文件夹选择器导入 3 集示例书，自动分集并识别 `cover.png`
   - 开始播放进入播放器，`library.json` 同步进度；播放到该章末尾后自动切到下一集，直到整本听完

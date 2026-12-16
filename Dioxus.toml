@@ -1,5 +1,6 @@
 [application]
 name = "poreader"
+android_main_activity = "src/android/MainActivity.kt"
 
 [web.app]
 title = "Poreader 听书"
@@ -21,3 +22,6 @@ LSSupportsOpeningDocumentsInPlace = true
 [android]
 min_sdk = 26
 target_sdk = 34
+
+[android.application]
+theme = "@style/Theme.AppCompat.NoActionBar"
