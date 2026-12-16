@@ -1,0 +1,23 @@
+[application]
+name = "poreader"
+
+[web.app]
+title = "Poreader 听书"
+
+[bundle]
+identifier = "dev.poreader.audiobook"
+publisher = "Poreader"
+category = "Music"
+short_description = "本地有声书播放器，支持后台播放、蓝牙控制与睡眠定时"
+
+[ios]
+deployment_target = "16.0"
+background_modes = ["audio"]
+
+[ios.plist]
+UIFileSharingEnabled = true
+LSSupportsOpeningDocumentsInPlace = true
+
+[android]
+min_sdk = 26
+target_sdk = 34

@@ -1,0 +1,14 @@
+appId: dev.poreader.audiobook
+---
+# Prerequisites: the app is showing the Player for a 3-chapter test book, paused at chapter 1.
+- assertVisible: "第1集 · 第一章 夜航船"
+- tapOn: "播放或暂停"
+- tapOn: "睡眠定时"
+- extendedWaitUntil:
+    visible: "到点自动暂停播放，伴你安心入睡"
+    timeout: 4000
+- tapOn: ".*本集播完后停止.*"
+- extendedWaitUntil:
+    visible: "本集已播完，已停止播放"
+    timeout: 18000
+- assertVisible: "第2集 · 第二章 风浪"

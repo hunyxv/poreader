@@ -1,0 +1,10 @@
+/target
+/dist
+/.tools
+.DS_Store
+src/ios/plugin/.build
+/.cargo-home
+/.swift-build
+/.tmp
+/src/android/build
+/src/android/.gradle
