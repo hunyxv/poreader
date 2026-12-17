@@ -1,250 +1,166 @@
-# Poreader
+# Poreader 听书
 
-一个用 Rust + Dioxus 写的本地听书 App：把一个文件夹当成一本书，自动分集，记住每本书听到哪里，支持收藏、改书名、换封面、蓝牙/锁屏控制和睡眠定时。
+Poreader 是一个本地有声书播放器：把一个文件夹当作一本书，自动整理分集和封面，记住每本书上次听到哪里，让故事随时接着听。
 
-- UI：Dioxus 0.7（移动端 WebView）
-- 播放内核：iOS 用 Swift / AVFoundation，Android 用 Kotlin / MediaPlayer + MediaSession + 前台服务
-- 平台通道：`manganis::ffi`，Rust 与原生播放器之间使用同一套 JSON 命令协议
-- 数据：全部保存在本机，不上传、不需要账号
+- **本地书架**：每个文件夹一本书，自动分集、自动识别封面
+- **离线使用**：不需要账号，不上传书籍和收听记录
+- **后台播放**：锁屏后也能继续听，可在锁屏、通知栏或控制中心控制
+- **睡前友好**：支持 15–90 分钟定时和“本集播完后停止”
+- **播放控制**：上一集 / 下一集、前进 / 后退 15 秒、拖动进度、倍速和选集
 
-这是个人项目，未上架；可用 Xcode 模拟器，或用免费个人团队（Personal Team）自签安装到真机。免费描述文件 7 天有效，过期后需要重新签名安装。
-
-## 功能
-
-- 从系统“文件”选择文件夹导入，递归扫描 `mp3 / m4a / m4b / aac / wav / aif / aiff / caf / flac`，按自然顺序分集
-- 自动去掉文件名前面的曲目编号（`01 第一章.mp3` → `第一章`）
-- 自动采用文件夹里的 `cover / folder / front / artwork / art` 图片或第一张图片作为封面
-- 书架 + 最近收听继续播放、书籍详情、章节列表跳转、迷你播放器
-- 每本书独立记录上次播放的章节和位置；App 被强杀后从原生播放器 checkpoint 恢复
-- 收藏、修改书名、从相册或文件更换封面
-- 播放/暂停、上一集/下一集、±15 秒、拖动进度、0.5×–3× 倍速
-- 睡眠定时：15/30/45/60/90 分钟，或“本集播完后停止”；分钟定时在后台继续倒计时
-- iOS：后台音频、锁屏/控制中心 Now Playing、耳机线控与蓝牙 AVRCP 上一集/下一集/播放暂停
-- Android：MediaSession、MediaStyle 通知（播放/暂停/上一集/下一集）、音频焦点、拔耳机自动暂停、前台服务后台播放
-- Android 导入通过 SAF（系统文件选择器）完成，和 iOS 一样不申请全盘存储权限
+> Poreader 不提供在线书源。请导入你自己的有声书文件，并仅使用你有权使用的内容。
 
 ## 界面
 
-| iOS 书架 | iOS 播放器 |
+| iPhone 书架 | iPhone 播放器 |
 | --- | --- |
-| ![iOS 书架](docs/screenshots/ios-library.png) | ![iOS 播放器](docs/screenshots/ios-player.png) |
+| ![iPhone 书架](docs/screenshots/ios-library.png) | ![iPhone 播放器](docs/screenshots/ios-player.png) |
 
 | Android 书架 | Android 播放器 |
 | --- | --- |
 | ![Android 书架](docs/screenshots/android-library.png) | ![Android 播放器](docs/screenshots/android-player.png) |
 
-iOS 和 Android 都把 WebView 绘制到状态栏/手势条下面：自定义入口 `assets/index.html` 用
-`viewport-fit=cover`，深色背景铺满全屏，内容通过 `--safe-top`、`--safe-bottom`、`--safe-left`、
-`--safe-right` 避开刘海、状态栏和手势区。Android 的 `MainActivity` 还会把真实 `WindowInsets`
-注入这些 CSS 变量。Android 冷启动使用深色 Activity 主题和深色 WebView 背景，不再先闪一个未渲染的白色页面。
+## 安装
 
-`assets/main.css` 不依赖 Dioxus 渲染后插入的 `document::Link`，而是由 Rust 内联进初始 HTML 的
-`<style>`，因此首次 DOM 出现时布局已经就绪。首个 UI 树由 `#poreader-ready` 标记和 `.page` 就绪检测门控，
-加载期间显示深色 POREADER 启动画面，避免出现一帧无样式或半渲染的 HTML：
+Poreader 目前是个人项目，尚未上架 App Store 或 Android 应用商店，请向作者获取安装包。
 
-| Android 系统启动屏 | Android 首帧加载画面 |
-| --- | --- |
-| ![Android 系统启动屏](docs/screenshots/android-cold-start.png) | ![Android 启动画面](docs/screenshots/android-boot-splash.png) |
+### iPhone
 
-## 目录结构
+- 系统要求：iPhone，iOS 16 及以上。
+- 按作者提供的方式安装。若通过签名安装包安装，首次打开可能提示“未受信任的开发者”：前往 **设置 > 通用 > VPN 与设备管理**，找到对应的开发者证书并选择信任，然后再打开 App。
+- 当前 iOS 版本采用个人签名分发，签名通常约 7 天后失效，届时 App 会无法打开。请向作者获取重新签名的版本并**覆盖安装**，不要先卸载 App。
+- 更新时直接覆盖安装通常可以保留书架、进度和封面；卸载 App 会把这些内容一并删除。
 
-```
-src/
-  main.rs                    启动入口，feature = app 时加载 UI
-  app.rs                    应用状态、启动恢复、事件循环、业务动作
-  ui.rs                     Dioxus 组件
-  models.rs                 Library / Book / Chapter / Checkpoint
-  storage.rs                原子持久化、扫描、导入、封面、单测
-  player.rs                 播放器命令协议 + iOS/Android/桌面模拟后端
-  android/MainActivity.kt   自定义 edge-to-edge Activity（WindowInsets → CSS 安全区）
-  ios/plugin/Sources/PoreaderPlugin.swift
-  android/.../PoreaderPlugin.kt
-  android/.../PoreaderPlaybackService.kt
-  android/.../PoreaderPickerActivity.kt
-assets/index.html           WebView 入口（viewport-fit=cover、内联启动画面、首帧就绪门控）
-assets/main.css             深色暖金主题与安全区变量
-fixtures/sample-book-demo/  用于冒烟测试的 3 集合成示例（TTS，仅测试）
-e2e/maestro/                Maestro UI 冒烟流程
-```
+### Android
 
-## 环境要求
+- 系统要求：Android 8.0 及以上，64 位 ARM 设备（近年大多数 Android 手机）。
+- 打开作者提供的 APK 安装包；如果系统提示不允许安装，请按提示允许从当前来源安装。
+- 后续版本可直接覆盖安装，通常可以保留书架、进度和封面；卸载 App 或清除应用数据会把这些内容一并删除。
 
-- macOS + Xcode（iOS 测试使用 iOS 16+ 模拟器；本项目在 iPhone 17 Pro / iOS 26.4 模拟器验证）
-- Rust stable，`aarch64-apple-ios-sim` target
-- Dioxus CLI 0.7.x（本项目使用 0.7.12）。仓库里的 `.tools/dx` 是本机下载的调试用 CLI，未提交
-- Android（可选）：JDK 17、Android SDK 34、NDK、Gradle 8.x；Rust targets `aarch64-linux-android` / `x86_64-linux-android`
-- 本机 Cargo 使用仓库内 `.cargo-home` 和 `.cargo/config.toml` 的 rsproxy 镜像，避免写 `~/.cargo`
+## 导入有声书
 
-安装 iOS 模拟器 target：
+### 导入前准备
 
-```bash
-rustup target add aarch64-apple-ios-sim
-```
+- **一个文件夹 = 一本书**。文件夹名会作为默认书名，之后可以在 App 内修改。
+- **支持的音频格式**：可识别 MP3、M4A、M4B、AAC、WAV、AIF/AIFF、CAF、FLAC 等格式；实际能否播放取决于手机系统是否支持对应编码，常见的 MP3、M4A、AAC、WAV、FLAC 可直接播放。
+- 每个音频文件算一集；目前不会读取音频文件内部嵌入的章节信息。
+- 音频可以放在文件夹根目录，也可以放在子文件夹里；App 会自动扫描。
+- 章节按文件名自然顺序排列（例如“2”排在“10”之前）。章节标题取自文件名，开头的曲目编号会自动去掉，例如 `01 第一章.mp3` 会显示为 `第一章`。
+- **自动封面**：在所选文件夹的根目录放一张图片即可。文件名是 `cover`、`folder`、`front`、`artwork` 或 `art` 的图片会优先使用，否则使用文件夹里按文件名排序的第一张图片。支持 JPG、PNG、WebP、HEIC 等常见图片格式；没有封面时 App 会自动生成渐变封面。
 
-## 构建与运行 iOS
+### 导入步骤
 
-```bash
-export CARGO_HOME="$PWD/.cargo-home"
+1. 打开 Poreader，点击首页的 **+ 导入**，或空书架上的 **导入有声书文件夹**。
+2. 在系统文件选择器里选中有声书的文件夹，确认选择。
+3. 等待整理完成（底部会提示“正在整理音频文件与封面，请稍候…”），新书就会出现在书架中。
 
-# 1. 构建（首次会编译 Rust + Swift 插件，需要几分钟）
-.tools/dx build --ios
+**提示：**
 
-# 2. 安装到已启动的模拟器
-xcrun simctl install booted target/dx/poreader/debug/ios/Poreader.app
-xcrun simctl launch booted dev.poreader.audiobook
-```
+- iPhone 上可以从“文件”App 中的任意位置选择文件夹，例如“iCloud 云盘”或“我的 iPhone › Poreader”。如果音频还在 iCloud 中、尚未下载到本机，请先下载。
+- Android 上可通过系统文件选择器选择内部存储、SD 卡或云盘中的文件夹。
+- 导入时会把选中的文件夹复制到 App 内，因此导入完成后移动或删除原文件夹不会影响 App 内的书。但卸载 App 会删除 App 内副本，建议保留原始音频和封面文件的备份。
+- 每次导入都会新增一本书，目前不支持把多个文件夹合并成一本书。
 
-如果使用 `dx serve --ios`，不要传 `--device`：模拟器直接 `dx serve --ios`，传 `--device` 会按真机目标构建并触发签名。
+## 日常使用
 
-### iOS 真机安装（免费个人团队）
+### 书架与书籍详情
 
-真机需要：Xcode 已登录 Apple ID 并生成个人团队、iPhone 已连接并在 Xcode 中配对、iPhone 已开启开发者模式，以及一个包含该设备 UDID 的 `iOS Team Provisioning Profile`（Bundle ID `dev.poreader.audiobook`）。
+- 首页会显示最近播放的书：点击卡片可继续收听；已听完的书再次点击会从第一集重新开始。
+- **我的书架**：点击书籍封面进入 **书籍详情**。
+- 在书籍详情可以：
+  - 点击主按钮开始 / 继续 / 重新播放
+  - 点击 **收藏** 切换收藏状态
+  - 点击 **改书名** 修改 App 内显示的书名（不会重命名音频文件或文件夹）
+  - 点击 **换封面**，选择 **从相册选择** 或 **从文件选择**；图片会自动裁切并压缩成封面
+  - 在 **选集** 列表中点击任意一集，从那一集开始播放
+- 底部 **收藏** 标签只显示已收藏的书。
+- 每本书会独立记住上次听到的章节和位置；即使 App 被完全关闭，再次打开后也能接着上次的进度继续听。
 
-```bash
-# 1. 按真机目标构建并签名（dx 会查找本机 Apple Development 证书与描述文件）
-CARGO_HOME="$PWD/.cargo-home" .tools/dx build --ios \
-  --device "<你的 iPhone 名称>" --codesign true
+### 播放器
 
-# 2. dx 只会签主 App，内嵌的 DioxusSwiftPlugins.framework 需要补签
-APP=target/dx/poreader/debug/ios/Poreader.app
-IDENTITY=$(security find-identity -v -p codesigning | sed -n 's/.*"\(Apple Development:.*\)"/\1/p' | head -1)
-codesign --force --sign "$IDENTITY" --timestamp=none \
-  "$APP/Frameworks/DioxusSwiftPlugins.framework"
+- 中间的大按钮：播放 / 暂停。
+- 左右两侧：上一集、下一集；带“15”的按钮：后退 / 前进 15 秒。
+- 拖动进度条：跳转到任意位置；进度条下方显示当前时间和总时长。
+- **倍速**：点击循环切换 `0.75×`、`1.0×`、`1.25×`、`1.5×`、`1.75×`、`2.0×`。
+- **选集**：打开章节列表并跳转到指定集。
+- 一集播放结束后会自动播放下一集；整本播放完后会标记为“已听完”，之后可以重新播放。
+- 返回书架后，底部会出现迷你播放器：点击标题区域重新打开播放器，点击右侧按钮直接播放 / 暂停，播放不会中断。
 
-# 3. 用与描述文件一致的有效 entitlements 重签主 App（三把钥匙：
-#    application-identifier、com.apple.developer.team-identifier、get-task-allow）
-codesign --force --sign "$IDENTITY" \
-  --entitlements /path/to/valid-entitlements.plist \
-  --timestamp=none "$APP"
+### 睡眠定时
 
-# 4. 安装并启动（设备标识用 `xcrun devicectl list devices` 查询）
-xcrun devicectl device install app --device <DEVICE_ID> "$APP"
-xcrun devicectl device process launch --device <DEVICE_ID> dev.poreader.audiobook
-```
+1. 在播放器点击 **睡眠定时**。
+2. 选择 **15 / 30 / 45 / 60 / 90 分钟** 之一，或选择 **本集播完后停止**。
+3. 到达设定时间或当前这一集播完后，播放会自动暂停。
+4. 定时生效后，按钮上会显示剩余时间；再次打开睡眠定时面板可以查看状态，或点击 **关闭定时** 取消。
 
-首次启动若提示“不受信任的开发者”，在 iPhone 的“设置 > 通用 > VPN 与设备管理”中信任对应的 Apple Development 证书后再打开。
+分钟定时在锁屏或 App 切到后台后仍会继续倒计时。
 
-App 的“文件”目录（模拟器）：`文件 > 我的 iPhone > Poreader`。把一本书的文件夹放进这里，再在 App 里点“导入”选择该文件夹。也可以：
+### 锁屏、通知与耳机控制
 
-```bash
-DATA=$(xcrun simctl get_app_container booted dev.poreader.audiobook data)
-mkdir -p "$DATA/Documents"
-cp -R fixtures/sample-book-demo "$DATA/Documents/夜航船"
-```
+- **iPhone**：支持后台播放；可在锁屏界面和控制中心控制播放 / 暂停与切换上一集 / 下一集；耳机线控和蓝牙设备也可以控制播放。
+- **Android**：播放时通知栏会显示播放控制，支持上一集、播放 / 暂停、下一集和关闭；锁屏界面和系统媒体面板也可以控制。
+- 来电等音频中断时会自动暂停；耳机或蓝牙设备断开时也会自动暂停。
+- Android 13 及以上首次播放时可能会请求通知权限，用于显示播放控制；建议允许。如果拒绝，仍可使用 App，但通知栏播放控制可能不显示，可在系统设置中重新开启通知权限。
 
-## 构建与运行 Android
+## 数据与隐私
 
-正常网络下：
+- 不需要注册账号，不上传你的音频、封面或收听记录。
+- 书架、播放进度、导入的音频和封面都保存在本机 App 内，可离线使用。
+- 卸载 App 或清除应用数据会删除这些内容。目前没有云端备份或恢复功能，请保留原始音频和封面文件的备份。
+- 换手机或重装后，书架和进度不会自动同步，需要重新导入原始文件；收听进度从新书重新开始。
 
-```bash
-export CARGO_HOME="$PWD/.cargo-home"
-.tools/dx build --android
-adb install -r target/dx/poreader/debug/android/app/app/build/outputs/apk/debug/app-debug.apk
-adb shell am start -n dev.poreader.audiobook/dev.dioxus.main.MainActivity
-```
+## 常见问题
 
-Android 版本使用：
-- `src/android/build.gradle.kts` 作为 Kotlin 插件库，`dx` 会自动把它合入生成的 Android 工程
-- 应用进程内的 `PoreaderNative` 持有 MediaPlayer、MediaSession、通知和 checkpoint
-- `PoreaderPlaybackService` 是 `mediaPlayback` 类型的前台服务，通知按钮和锁屏控制都回到同一个状态机
-- 透明 `PoreaderPickerActivity` 只负责打开 SAF，避免要求宿主的 `MainActivity` 重写 `onActivityResult`
-- `Dioxus.toml` 的 `[application] android_main_activity` 指向 `src/android/MainActivity.kt`，由 `dx` 复制进 app 模块；
-  `[android.application] theme = "@style/Theme.AppCompat.NoActionBar"` 让启动窗口和系统 SplashScreen 使用深色背景
+**导入时提示“这个文件夹里没有可播放的音频文件”**
 
-注意：`dx` 生成的 Android 工程默认使用 Gradle 9.1。如果所在网络无法下载 Gradle 发行包，可以先用本机缓存的 Gradle 构建已经生成的工程：
+确认选择的是包含音频的文件夹，而不是单个音频文件。文件夹或它的子文件夹里至少要有一个支持格式的音频文件。ZIP、RAR 等压缩包不会被识别，需要先解压；iCloud 中的文件请先下载到本机。
 
-```bash
-APP=target/dx/poreader/debug/android/app
-# 将 gradle-wrapper.properties 的 distributionUrl 改成 file:///.../gradle-8.14.5-bin.zip
-(cd "$APP" && ./gradlew :app:assembleDebug --no-daemon)
-```
+**封面没有自动识别，或封面不对**
 
-## 测试
+自动封面只会从所选文件夹的**根目录**里找图片，推荐把图片命名为 `cover.jpg` 或 `cover.png`。也可以进入书籍详情，点击 **换封面** 手动选择；没有封面不影响播放。
 
-主机单元测试（不依赖 iOS/Android）：
+**章节顺序不对**
 
-```bash
-CARGO_HOME="$PWD/.cargo-home" cargo test --no-default-features
-CARGO_HOME="$PWD/.cargo-home" cargo clippy --no-default-features --all-targets
-```
+章节顺序由文件名决定。建议在导入前用文件名前缀固定顺序，例如 `01 序章.mp3`、`02 第一章.mp3`。App 内目前不支持手动拖动排序。
 
-当前 16 个测试覆盖：自然排序、章节标题编号剥离、扫描过滤、导入/封面、原子保存、损坏文件隔离、checkpoint 合并等。
+**播放时提示“无法播放，请检查音频文件是否存在或格式是否支持”**
 
-iOS UI 冒烟使用本机 Maestro（`.tools/maestro-dl/...`，未提交）：
+文件可能不完整、编码不受手机系统支持，或者带有 DRM 保护。请确认音频能在系统自带播放器中正常播放；如果不行，可以换成标准的 MP3、M4A 或 FLAC 文件再导入。
 
-```bash
-MAESTRO_CLI_NO_ANALYTICS=1 \
-  .tools/maestro-dl/maestro/bin/maestro \
-  --udid <SIMULATOR_UDID> test e2e/maestro/smoke.yaml
-```
+**Android 通知栏没有播放控制**
 
-`e2e/maestro/` 里的流程假定 App 已经导入书籍。开始测试前可用 debug hook 准备数据：
+请到系统设置中允许 Poreader 发送通知。Android 13 及以上如果没有允许通知，播放控制可能不会出现在通知栏。部分机型还会限制后台运行，可在系统设置中允许 Poreader 后台运行。
 
-```bash
-DATA=$(xcrun simctl get_app_container booted dev.poreader.audiobook data)
-cp -R fixtures/sample-book-demo "$DATA/Documents/夜航船"
-xcrun simctl terminate booted dev.poreader.audiobook
-xcrun simctl launch booted dev.poreader.audiobook \
-  --dev-clear --dev-import "$DATA/Documents/夜航船" --dev-player
-```
+**切到后台或锁屏后播放停了**
 
-## 调试 hook（仅 debug 构建）
+先确认没有开启睡眠定时，也没有断开耳机 / 蓝牙。若系统频繁清理后台，可以在系统设置中允许 Poreader 在后台运行（Android）或检查是否处于省电模式。
 
-启动参数在 `src/app.rs` 的 `dev_options()` 中解析：
+**iPhone 提示“未受信任的开发者”，或过几天 App 打不开了**
 
-| 参数 | 作用 |
-| --- | --- |
-| `--dev-clear` | 清空 library、books、covers、imports，从空书架开始 |
-| `--dev-import <path>` | 绕过系统选择器，直接导入一个文件夹（会先复制） |
-| `--dev-autoplay` | 启动时自动播放 |
-| `--dev-player` | 直接进入播放器页面 |
+- 首次提示“未受信任的开发者”：前往 **设置 > 通用 > VPN 与设备管理**，信任对应的开发者证书。
+- 使用约 7 天后打不开：说明个人签名已过期，请向作者获取重新签名的安装包并覆盖安装。覆盖安装通常能保留数据，不要先卸载 App。
 
-例：
+**怎么删除一本书？**
 
-```bash
-xcrun simctl launch booted dev.poreader.audiobook \
-  --dev-clear --dev-import "$DATA/Documents/夜航船" --dev-player --dev-autoplay
-```
+目前 App 内还不支持删除单本书或批量管理。卸载 App 或清除应用数据会清空全部书架、进度和封面，请谨慎操作。
 
-注意：Android 系统 App 没有可用的 `argv`，因此这些启动参数目前只在 iOS 模拟器和桌面调试中生效；Android 请使用系统选择器导入。
+**可以在多台设备之间同步吗？**
 
-## 已验证（iOS 模拟器）
-
-- 系统文件夹选择器真实导入 3 集示例，自动分集、封面识别、标题编号剥离
-- 收藏切换并持久化；中文书名重命名并持久化；相册选图更新封面（JPEG 压缩到 `covers/<bookId>.jpg`）
-- 播放/暂停、进度、倍速、上一集/下一集、自动播完一集切下一集、整本听完
-- “本集播完后停止”睡眠定时：播完当前集自动切到下一集并暂停
-- 30 分钟睡眠定时：设置提示、剩余倒计时胶囊、重新打开弹窗、内联“关闭定时”与提示
-- 强杀 App 后重新启动，从原生 checkpoint 恢复章节和位置
-- 首页“已听完 · 点击重新播放”从第一集重新开始；迷你播放器正常
-- 切到后台 6 秒后回到前台，进程未重启、播放位置继续前进（后台音频）
-- MediaRemote 日志确认 `MPNowPlayingInfoCenter` 已注册标题、书名、3 集队列和 768×768 封面；当前 iOS 26.4 模拟器截图中锁屏/控制中心的媒体组件渲染为系统模糊层，视觉上未能在模拟器截图中确认，建议在真机/真实 AirPods 上复核
-- Info.plist 含 `UIBackgroundModes = audio`、文件共享 keys、bundle id `dev.poreader.audiobook`
-- 全屏修复（iOS 26.4 模拟器）：`viewport-fit=cover` 生效，顶部渐变绘制到状态栏后面，底部导航背景绘制到手势条后面，文字和按钮仍位于安全区内；截图见 `docs/screenshots/ios-library.png`、`ios-player.png`
-- 首帧修复：内联样式与就绪门控同样用于 iOS 构建，模拟器最终界面截图已更新；逐帧录像验证在 Android 模拟器上完成
-- 真机（iPhone 14 Pro / iOS 27.3）：全屏修复版本（前一轮构建）已启动并验证进程正常；包含内联样式与启动画面的最终版本已重新签名并覆盖安装，免费描述文件有效期 7 天，过期后需重新安装
+目前不支持账号、云同步或云备份。每台设备上的书架和进度互相独立；原始音频文件可以分别导入到不同设备。
 
 ## 已知限制
 
-- 使用免费个人团队自签真机，未配置付费开发者账号或 App Store 上架；描述文件 7 天有效
-- 模拟器没有真实蓝牙外设，蓝牙 A2DP/AVRCP 和车机行为需真机验证；代码路径已实现音频路由变化、拔出暂停和 remote command
-- iOS 26 模拟器的锁屏/控制中心截图存在系统玻璃层渲染问题，因此 Now Playing 的视觉验证建议在真机完成
-- Android 插件已通过 Gradle 编译并打包为 APK；本机连接的 Android 设备安装被系统“USB 安装”策略拦截，冒烟测试使用新创建的模拟器进行（见下）
-- 目前没有跨设备同步、在线书源或 DRM 处理；导入后文件复制到 App 私有目录，删除 App 会一起删除
+- 尚未上架 App Store 或 Android 应用商店；iOS 使用个人签名分发，需要定期重新安装。
+- Android 安装包目前支持 Android 8.0 及以上、64 位 ARM 设备。
+- 暂不支持在 App 内删除单本、调整章节顺序、合并多本书或把同一本书的多个导入版本关联起来。
+- 不支持在线书源、账号、云同步、云备份和 DRM 加密音频。
+- 车机或部分蓝牙设备的按键行为由系统和设备决定，可能与手机上的操作方式略有不同。
 
-## Android 验证记录
+## 反馈
 
-- `src/android` 单独 `assembleDebug` 成功
-- `dx build --android` 完成 Rust/资源打包；生成的 Gradle 工程在把 wrapper 指向本地 Gradle 8.14.5 后 `:app:assembleDebug` 成功
-- APK：`target/dx/poreader/debug/android/app/app/build/outputs/apk/debug/app-debug.apk`
-- 早期 APK 在模拟器启动时 JNI `FindClass` 找不到插件类；已改为通过 Activity 的 `ClassLoader.loadClass` 加载 `dev.poreader.plugin.PoreaderPlugin`；同时修复了 Android 上 `std::env::args()` 导致的启动 panic
-- 在本机新建的 Android 14 模拟器（arm64-v8a）上实际验证：
-  - 全屏修复：`MainActivity` 开启 edge-to-edge，书架与播放器背景绘制到状态栏/手势条后面，UI 树中页面标题与底部导航仍在安全区内，不重叠系统条（见 `docs/screenshots/android-library.png`、`android-player.png`）
-  - 冷启动修复：连续截屏序列为“深色系统 SplashScreen `#303030` → 深色 `POREADER` 启动画面 → 完整样式的书架”，没有白色帧，也没有裸 HTML 或半渲染帧。`Dioxus.toml` 的 `[android.application] theme` 固定为深色的 `Theme.AppCompat.NoActionBar`；`assets/main.css` 内联进初始 HTML，首帧门控在 Dioxus 根节点和 `.page` 就绪后才显示主界面（见 `docs/screenshots/android-cold-start.png`、`android-boot-splash.png`）
-  - 安装、启动、书架首屏正常
-  - 通过系统 SAF 文件夹选择器导入 3 集示例书，自动分集并识别 `cover.png`
-  - 开始播放进入播放器，`library.json` 同步进度；播放到该章末尾后自动切到下一集，直到整本听完
-  - 通知正常显示“第1集 · 第一章 夜航船 / 夜航船”，包含上一集、播放/暂停、下一集、关闭 4 个动作
-  - MediaSession 处于 active，元数据与队列正确；通过 `adb shell cmd media_session dispatch play|pause` 触发远程播放/暂停，第 1 集重启与暂停位置均正确
-  - 播放时按 HOME 进入后台 6 秒，进程仍在、`PoreaderPlaybackService` 以 `isForeground=true` 运行、MediaSession 状态为 `PLAYING`
-- 尚未在 Android 上手工验证的项目：睡眠定时的实际到点行为、换封面/改书名/收藏、拔耳机自动暂停、真实蓝牙设备按键；这些使用与 iOS 相同的 Rust UI/协议，但原生端需要真机复核
+Poreader 是一个个人项目。遇到问题或有使用建议时，请告诉作者以下信息，便于定位：
+
+- 手机型号和系统版本
+- 使用的音频格式和文件数量
+- 出现问题前的操作步骤
+- 问题现象（最好附截图或录屏）
