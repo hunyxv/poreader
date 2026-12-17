@@ -102,11 +102,19 @@ pub struct Boot {
 static BASE_DIR: OnceLock<PathBuf> = OnceLock::new();
 static NEXT_TOAST: AtomicU64 = AtomicU64::new(1);
 
+/// The app stylesheet is inlined into the initial HTML so the WebView has the complete
+/// layout before Dioxus renders its first DOM node. A `<link>` added by `document::Link`
+/// arrives too late on Android and produces a frame of unstyled HTML on cold start.
+fn full_index_html() -> String {
+    include_str!("../assets/index.html")
+        .replace("/*__POREADER_CSS__*/", include_str!("../assets/main.css"))
+}
+
 pub fn run() {
     #[cfg(feature = "mobile")]
     {
         let config = dioxus::mobile::Config::new()
-            .with_custom_index(include_str!("../assets/index.html").to_string())
+            .with_custom_index(full_index_html())
             .with_background_color((8, 10, 13, 255));
         dioxus::LaunchBuilder::new()
             .with_cfg(config)
@@ -115,7 +123,7 @@ pub fn run() {
     #[cfg(all(feature = "desktop", not(feature = "mobile")))]
     {
         let config = dioxus::desktop::Config::new()
-            .with_custom_index(include_str!("../assets/index.html").to_string())
+            .with_custom_index(full_index_html())
             .with_background_color((8, 10, 13, 255));
         dioxus::LaunchBuilder::new()
             .with_cfg(config)

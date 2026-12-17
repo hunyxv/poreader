@@ -36,11 +36,15 @@
 iOS 和 Android 都把 WebView 绘制到状态栏/手势条下面：自定义入口 `assets/index.html` 用
 `viewport-fit=cover`，深色背景铺满全屏，内容通过 `--safe-top`、`--safe-bottom`、`--safe-left`、
 `--safe-right` 避开刘海、状态栏和手势区。Android 的 `MainActivity` 还会把真实 `WindowInsets`
-注入这些 CSS 变量。Android 冷启动使用深色 Activity 主题和深色 WebView 背景，不再先闪一个未渲染的白色页面：
+注入这些 CSS 变量。Android 冷启动使用深色 Activity 主题和深色 WebView 背景，不再先闪一个未渲染的白色页面。
 
-| Android 冷启动（深色启动屏） |
-| --- |
-| ![Android 冷启动](docs/screenshots/android-cold-start.png) |
+`assets/main.css` 不依赖 Dioxus 渲染后插入的 `document::Link`，而是由 Rust 内联进初始 HTML 的
+`<style>`，因此首次 DOM 出现时布局已经就绪。首个 UI 树由 `#poreader-ready` 标记和 `.page` 就绪检测门控，
+加载期间显示深色 POREADER 启动画面，避免出现一帧无样式或半渲染的 HTML：
+
+| Android 系统启动屏 | Android 首帧加载画面 |
+| --- | --- |
+| ![Android 系统启动屏](docs/screenshots/android-cold-start.png) | ![Android 启动画面](docs/screenshots/android-boot-splash.png) |
 
 ## 目录结构
 
@@ -57,7 +61,7 @@ src/
   android/.../PoreaderPlugin.kt
   android/.../PoreaderPlaybackService.kt
   android/.../PoreaderPickerActivity.kt
-assets/index.html           WebView 入口（viewport-fit=cover、首屏深色背景）
+assets/index.html           WebView 入口（viewport-fit=cover、内联启动画面、首帧就绪门控）
 assets/main.css             深色暖金主题与安全区变量
 fixtures/sample-book-demo/  用于冒烟测试的 3 集合成示例（TTS，仅测试）
 e2e/maestro/                Maestro UI 冒烟流程
@@ -217,7 +221,8 @@ xcrun simctl launch booted dev.poreader.audiobook \
 - MediaRemote 日志确认 `MPNowPlayingInfoCenter` 已注册标题、书名、3 集队列和 768×768 封面；当前 iOS 26.4 模拟器截图中锁屏/控制中心的媒体组件渲染为系统模糊层，视觉上未能在模拟器截图中确认，建议在真机/真实 AirPods 上复核
 - Info.plist 含 `UIBackgroundModes = audio`、文件共享 keys、bundle id `dev.poreader.audiobook`
 - 全屏修复（iOS 26.4 模拟器）：`viewport-fit=cover` 生效，顶部渐变绘制到状态栏后面，底部导航背景绘制到手势条后面，文字和按钮仍位于安全区内；截图见 `docs/screenshots/ios-library.png`、`ios-player.png`
-- 真机（iPhone 14 Pro / iOS 27.3）：全屏修复版本已重新签名、覆盖安装并成功启动，进程正常运行；免费描述文件有效期 7 天，过期后需重新安装
+- 首帧修复：内联样式与就绪门控同样用于 iOS 构建，模拟器最终界面截图已更新；逐帧录像验证在 Android 模拟器上完成
+- 真机（iPhone 14 Pro / iOS 27.3）：全屏修复版本（前一轮构建）已启动并验证进程正常；包含内联样式与启动画面的最终版本已重新签名并覆盖安装，免费描述文件有效期 7 天，过期后需重新安装
 
 ## 已知限制
 
@@ -235,7 +240,7 @@ xcrun simctl launch booted dev.poreader.audiobook \
 - 早期 APK 在模拟器启动时 JNI `FindClass` 找不到插件类；已改为通过 Activity 的 `ClassLoader.loadClass` 加载 `dev.poreader.plugin.PoreaderPlugin`；同时修复了 Android 上 `std::env::args()` 导致的启动 panic
 - 在本机新建的 Android 14 模拟器（arm64-v8a）上实际验证：
   - 全屏修复：`MainActivity` 开启 edge-to-edge，书架与播放器背景绘制到状态栏/手势条后面，UI 树中页面标题与底部导航仍在安全区内，不重叠系统条（见 `docs/screenshots/android-library.png`、`android-player.png`）
-  - 冷启动修复：连续截屏序列里系统 SplashScreen 为深色 `#303030`，随后为近黑的窗口/WebView；没有出现白色未渲染帧。`Dioxus.toml` 的 `[android.application] theme` 固定为深色的 `Theme.AppCompat.NoActionBar`，`assets/index.html` 也内联了首屏深色背景（见 `docs/screenshots/android-cold-start.png`）
+  - 冷启动修复：连续截屏序列为“深色系统 SplashScreen `#303030` → 深色 `POREADER` 启动画面 → 完整样式的书架”，没有白色帧，也没有裸 HTML 或半渲染帧。`Dioxus.toml` 的 `[android.application] theme` 固定为深色的 `Theme.AppCompat.NoActionBar`；`assets/main.css` 内联进初始 HTML，首帧门控在 Dioxus 根节点和 `.page` 就绪后才显示主界面（见 `docs/screenshots/android-cold-start.png`、`android-boot-splash.png`）
   - 安装、启动、书架首屏正常
   - 通过系统 SAF 文件夹选择器导入 3 集示例书，自动分集并识别 `cover.png`
   - 开始播放进入播放器，`library.json` 同步进度；播放到该章末尾后自动切到下一集，直到整本听完

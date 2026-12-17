@@ -11,9 +11,23 @@
         <meta name="color-scheme" content="dark">
         <meta name="apple-mobile-web-app-capable" content="yes">
         <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+        <style id="poreader-app-css">/*__POREADER_CSS__*/</style>
         <style>
-            /* Painted before the wasm/JS and external CSS finish loading, so a cold start
-               never flashes a white WebView. */
+            /* Dioxus streams the first tree in several DOM edits. Reveal the app only after
+               the root marker and the first page exist and edits have settled, so the user
+               never sees an unstyled or half-built first frame. */
+            #main {
+                visibility: hidden;
+            }
+            html.poreader-ready #main {
+                visibility: visible;
+            }
+            #poreader-ready {
+                display: none;
+            }
+        </style>
+        <style>
+            /* Painted before Dioxus/JS boots, so a cold start never flashes a white WebView. */
             html,
             body,
             #main {
@@ -27,9 +41,85 @@
                 overflow: hidden;
             }
         </style>
+        <style>
+            /* Shown while Dioxus builds its first tree; replaces the dark empty frame. */
+            #poreader-boot {
+                position: fixed;
+                inset: 0;
+                z-index: 20;
+                display: flex;
+                flex-direction: column;
+                align-items: center;
+                justify-content: center;
+                gap: 18px;
+                background:
+                    radial-gradient(90% 42% at 50% 0%, rgba(244, 180, 95, 0.12), transparent 65%),
+                    #080a0d;
+                color: #f4b45f;
+            }
+            #poreader-boot svg {
+                width: 46px;
+                height: 46px;
+            }
+            #poreader-boot span {
+                color: #f7f3ec;
+                font-size: 11px;
+                font-weight: 700;
+                letter-spacing: 0.24em;
+            }
+            html.poreader-ready #poreader-boot {
+                display: none;
+            }
+        </style>
+        <script>
+            (function () {
+                var root = document.documentElement;
+                var timer = 0;
+                var revealed = false;
+                function reveal() {
+                    if (revealed) return;
+                    if (
+                        !document.getElementById("poreader-ready") ||
+                        !document.querySelector(".app-shell .page")
+                    ) {
+                        return;
+                    }
+                    revealed = true;
+                    root.classList.add("poreader-ready");
+                }
+                function scheduleReveal() {
+                    if (revealed) return;
+                    clearTimeout(timer);
+                    timer = setTimeout(reveal, 90);
+                }
+                new MutationObserver(scheduleReveal).observe(root, {
+                    childList: true,
+                    subtree: true,
+                    characterData: true
+                });
+                // If boot fails for an unrelated reason, do not leave the app hidden forever.
+                setTimeout(function () {
+                    if (!revealed) root.classList.add("poreader-ready");
+                }, 8000);
+            })();
+        </script>
         <!-- CUSTOM HEAD -->
     </head>
     <body>
+        <div id="poreader-boot" aria-hidden="true">
+            <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.8"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+            >
+                <path d="M4 14v-2a8 8 0 0 1 16 0v2" />
+                <path d="M4 14h3v5H6a2 2 0 0 1-2-2v-3zM20 14h-3v5h1a2 2 0 0 0 2-2v-3z" />
+            </svg>
+            <span>POREADER</span>
+        </div>
         <div id="main"></div>
         <!-- MODULE LOADER -->
     </body>

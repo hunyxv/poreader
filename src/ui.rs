@@ -6,8 +6,6 @@ use crate::app::{self, Ctx, Modal, Toast, ToastKind, View};
 use crate::models::{format_time, Book};
 use crate::player::PlayerState;
 
-const MAIN_CSS: Asset = asset!("/assets/main.css");
-
 #[component]
 pub fn Root() -> Element {
     let app::Boot {
@@ -42,7 +40,6 @@ pub fn Root() -> Element {
     };
 
     rsx! {
-        document::Link { rel: "stylesheet", href: MAIN_CSS }
         div { class: "app-shell",
             div { class: "viewport", key: "{view_key}", {main_view} }
             if show_dock {
@@ -63,6 +60,7 @@ pub fn Root() -> Element {
             if let Some(toast) = snapshot.toast.clone() {
                 ToastView { toast }
             }
+            div { id: "poreader-ready", style: "display:none" }
         }
     }
 }
